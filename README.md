@@ -6,7 +6,7 @@ The goal is understanding, not a framework. Every mechanism should be visible in
 
 ## Status
 
-Milestone 1, increment 1: the kernel loop, fake provider, trace and offline terminal chat. No paid model calls yet.
+Milestone 1, increment 2: kernel loop, tools (mock calendar, handbook), state boundary, policy gate and budget ledger. No paid model calls yet.
 
 Try it: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`.
 

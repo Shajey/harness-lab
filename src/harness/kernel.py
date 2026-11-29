@@ -8,15 +8,24 @@ One user turn works like this:
     4. Otherwise the turn is finished: return the model's text.
 
 Everything else in a harness (memory, policy, budget, context engineering) is a refinement
-of one of these steps. Increment 1 keeps the loop bare so it can be read in one sitting.
-Later increments insert the context compiler before step 2, the budget ledger around
-step 2, and the policy gate before each tool runs in step 3.
+of one of these steps. Increment 2 adds two of them:
+
+    * the budget ledger wraps step 2: a worst-case check before the call, the real cost
+      recorded after it;
+    * the policy gate wraps step 3: every tool call is checked before it runs, and tools
+      that return untrusted text "taint" the rest of the turn.
+
+Both are optional parameters so the bare loop from increment 1 still reads on its own.
+The live provider (increment 5) will refuse to run without a ledger.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .budget import BudgetExceeded, BudgetLedger, SoftStopReached
+from .config import ModelSpec
+from .gate import PendingAction, PolicyGate
 from .providers.base import Message, ModelRequest, Provider, Text, ToolCall, ToolResult
 from .tools import Tool
 from .trace import Trace
@@ -35,7 +44,11 @@ class Conversation:
 class TurnResult:
     text: str  # what the user sees
     steps: int  # how many model calls this turn took
-    reason: str  # why the turn ended: "end_turn", "max_tokens", "refusal" or "step_cap"
+    # Why the turn ended: "end_turn", "max_tokens", "refusal", "step_cap",
+    # "budget_hard_cap" or "budget_soft_stop".
+    reason: str
+    # Actions the model asked for that wait for the user's yes or no. The app shows these.
+    pending: list[PendingAction] = field(default_factory=list)
 
 
 def run_turn(
@@ -46,8 +59,15 @@ def run_turn(
     trace: Trace,
     system: str,
     max_steps: int = DEFAULT_MAX_STEPS,
+    gate: PolicyGate | None = None,
+    budget: BudgetLedger | None = None,
+    model: ModelSpec | None = None,
 ) -> TurnResult:
+    if budget is not None and model is None:
+        raise ValueError("A budget needs a model spec, because prices come from the spec.")
     tools_by_name = {tool.spec.name: tool for tool in tools}
+    if gate is not None:
+        gate.start_turn()
 
     # Step 1: the user's message joins the conversation.
     conversation.messages.append(Message(role="user", content=[Text(user_text)]))
@@ -67,7 +87,20 @@ def run_turn(
             n_tools=len(request.tools),
             messages=request.messages,  # the full context, so you can see what the model saw
         )
+
+        # Budget, part 1: refuse before sending if the worst case could overspend.
+        if budget is not None:
+            try:
+                worst = budget.check(model, request)
+            except (BudgetExceeded, SoftStopReached) as exc:
+                return _stop_for_budget(exc, step, trace, gate)
+            trace.record("budget_checked", step=step, worst_case_usd=worst,
+                         spent_usd=budget.spent())
+
         response = provider.complete(request)
+
+        # Budget, part 2: record what the call really cost, from the provider's usage report.
+        cost = budget.record(model, response.usage) if budget is not None else None
         trace.record(
             "model_response",
             step=step,
@@ -76,16 +109,21 @@ def run_turn(
             content=response.content,
             usage=response.usage,
             model_id=response.model_id,
+            cost_usd=cost,
         )
         conversation.messages.append(Message(role="assistant", content=response.content))
 
         # Step 4: no tools requested, so the turn is over.
         if response.stop_reason != "tool_use":
             trace.record("turn_finished", reason=response.stop_reason, steps=step)
-            return TurnResult(text=response.text(), steps=step, reason=response.stop_reason)
+            return TurnResult(
+                text=response.text(), steps=step, reason=response.stop_reason,
+                pending=_pending(gate),
+            )
 
-        # Step 3: run each requested tool and report the results back to the model.
-        results = [_run_tool(call, tools_by_name, trace) for call in response.tool_calls()]
+        # Step 3: check each requested tool with the gate, run the allowed ones, and report
+        # every result (including refusals) back to the model.
+        results = [_gated_tool(call, tools_by_name, trace, gate) for call in response.tool_calls()]
         conversation.messages.append(Message(role="user", content=list(results)))
 
     # The model kept asking for tools. Stop and say so honestly rather than pretend.
@@ -94,7 +132,31 @@ def run_turn(
         text=f"I stopped after {max_steps} steps without finishing. Nothing further was done.",
         steps=max_steps,
         reason="step_cap",
+        pending=_pending(gate),
     )
+
+
+def _gated_tool(
+    call: ToolCall, tools_by_name: dict[str, Tool], trace: Trace, gate: PolicyGate | None
+) -> ToolResult:
+    """Ask the gate first. Only an "allow" verdict reaches the tool itself."""
+    if gate is not None:
+        decision = gate.check(call)
+        if decision.verdict == "needs_confirmation":
+            # Not an error: the model should tell the user what it wants to do and wait.
+            return ToolResult(
+                call.id,
+                "Not done yet. This action needs the user's confirmation, which they give "
+                "outside this conversation. Tell the user exactly what you want to do and "
+                "ask them to confirm. Do not claim it is done.",
+            )
+        if decision.verdict == "deny":
+            return ToolResult(call.id, f"Refused by policy: {decision.reason}", is_error=True)
+
+    result = _run_tool(call, tools_by_name, trace)
+    if gate is not None:
+        gate.observe_result(call.name)
+    return result
 
 
 def _run_tool(call: ToolCall, tools_by_name: dict[str, Tool], trace: Trace) -> ToolResult:
@@ -110,3 +172,22 @@ def _run_tool(call: ToolCall, tools_by_name: dict[str, Tool], trace: Trace) -> T
             result = ToolResult(call.id, f"Tool failed: {type(exc).__name__}: {exc}", True)
     trace.record("tool_result", id=call.id, content=result.content, is_error=result.is_error)
     return result
+
+
+def _stop_for_budget(
+    exc: Exception, step: int, trace: Trace, gate: PolicyGate | None
+) -> TurnResult:
+    """The ledger refused a call. Nothing was sent; end the turn and say why."""
+    reason = "budget_hard_cap" if isinstance(exc, BudgetExceeded) else "budget_soft_stop"
+    trace.record("budget_refused", step=step, reason=reason, detail=str(exc))
+    trace.record("turn_finished", reason=reason, steps=step - 1)
+    return TurnResult(
+        text=f"I stopped before calling the model: {exc}",
+        steps=step - 1,
+        reason=reason,
+        pending=_pending(gate),
+    )
+
+
+def _pending(gate: PolicyGate | None) -> list[PendingAction]:
+    return list(gate.pending.values()) if gate is not None else []
