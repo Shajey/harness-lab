@@ -1,0 +1,73 @@
+"""Load harness settings and the model catalogue from config/.
+
+Why this exists: the model is the part of a harness most likely to change. Keeping its
+name and prices in one data file means swapping or upgrading a model is a config edit,
+and the rest of the harness (loop, budget ledger, trace) never names a model directly.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    """One model from config/models.toml: who serves it and what it costs."""
+
+    name: str  # our name for it, e.g. "claude-haiku-5-5"
+    provider: str  # which adapter talks to it: "anthropic" or "fake"
+    model_id: str  # the exact ID sent to the provider's API
+    input_per_mtok: float  # USD per million input tokens
+    cached_input_per_mtok: float  # USD per million input tokens read from cache
+    cache_write_per_mtok: float  # USD per million input tokens written to cache
+    output_per_mtok: float  # USD per million output tokens (thinking included)
+    prices_checked: str  # date the prices were last read from the provider's page
+    max_prompt_tokens_at_this_price: int | None = None
+
+
+@dataclass(frozen=True)
+class BudgetSettings:
+    hard_cap_usd: float
+    soft_stop_usd: float
+
+
+@dataclass(frozen=True)
+class HarnessConfig:
+    models: dict[str, ModelSpec]  # every model in the catalogue, by name
+    aliases: dict[str, str]  # role -> model name, e.g. "primary" -> "claude-haiku-5-5"
+    budget: BudgetSettings
+
+    def model_for(self, role: str) -> ModelSpec:
+        """Return the model assigned to a role such as "primary" or "offline"."""
+        if role not in self.aliases:
+            raise KeyError(f"No model alias named {role!r} in harness.toml")
+        name = self.aliases[role]
+        if name not in self.models:
+            raise KeyError(f"Alias {role!r} points at {name!r}, which is not in models.toml")
+        return self.models[name]
+
+
+def load_config(config_dir: Path = CONFIG_DIR) -> HarnessConfig:
+    """Read harness.toml and models.toml and check they agree."""
+    with open(config_dir / "models.toml", "rb") as f:
+        catalogue = tomllib.load(f)["models"]
+    with open(config_dir / "harness.toml", "rb") as f:
+        settings = tomllib.load(f)
+
+    models = {name: ModelSpec(name=name, **fields) for name, fields in catalogue.items()}
+    config = HarnessConfig(
+        models=models,
+        aliases=dict(settings["models"]),
+        budget=BudgetSettings(**settings["budget"]),
+    )
+
+    # Fail early if an alias points at a model that does not exist.
+    for role in config.aliases:
+        config.model_for(role)
+    if config.budget.soft_stop_usd > config.budget.hard_cap_usd:
+        raise ValueError("soft_stop_usd must not exceed hard_cap_usd")
+    return config

@@ -1,0 +1,11 @@
+# Harness settings. Swap models by changing the aliases below.
+
+[models]
+primary = "claude-haiku-5-5"   # development and acceptance runs
+ceiling = "claude-sonnet-5-5"  # one stronger-model comparison on the critical checks
+offline = "fake"               # tests and any run without --live
+
+[budget]
+# Milestone 1 spend limits in USD, enforced by the budget ledger before every paid call.
+hard_cap_usd = 50.00
+soft_stop_usd = 45.00          # at this point the harness stops and asks Shajey

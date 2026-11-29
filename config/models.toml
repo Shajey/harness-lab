@@ -1,0 +1,37 @@
+# Model catalogue: every model the harness may use, with its prices.
+#
+# This file is the ONLY place model names and prices live. To upgrade or swap a model,
+# add an entry here and point an alias in harness.toml at it. No code changes needed.
+#
+# Prices are USD per 1 million tokens, standard tier, as read from each provider's
+# pricing page on `prices_checked` (see docs/decisions/0002-model-choice-and-swappability.md).
+# Re-check prices before each milestone; the budget ledger trusts these numbers.
+
+[models.claude-haiku-5-5]
+provider = "anthropic"
+model_id = "claude-haiku-5-5"
+input_per_mtok = 0.10          # prompts up to 100k tokens
+cached_input_per_mtok = 0.01
+cache_write_per_mtok = 0.125   # 5-minute cache write
+output_per_mtok = 0.50
+max_prompt_tokens_at_this_price = 100_000   # above this, Haiku 5.5 bills at a higher rate
+prices_checked = "2026-11-29"
+
+[models.claude-sonnet-5-5]
+provider = "anthropic"
+model_id = "claude-sonnet-5-5"
+input_per_mtok = 2.00
+cached_input_per_mtok = 0.10
+cache_write_per_mtok = 2.50
+output_per_mtok = 10.00
+prices_checked = "2026-11-29"
+
+# The fake provider costs nothing. Tests and offline runs use it.
+[models.fake]
+provider = "fake"
+model_id = "fake-scripted"
+input_per_mtok = 0.0
+cached_input_per_mtok = 0.0
+cache_write_per_mtok = 0.0
+output_per_mtok = 0.0
+prices_checked = "2026-11-29"
