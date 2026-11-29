@@ -6,7 +6,9 @@ The goal is understanding, not a framework. Every mechanism should be visible in
 
 ## Status
 
-Milestone 1, increment 0: repository skeleton, rules, decision records and CI. No model calls yet.
+Milestone 1, increment 1: the kernel loop, fake provider, trace and offline terminal chat. No paid model calls yet.
+
+Try it: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`.
 
 See [docs/charter](docs/charter/README.md) for the charter and [docs/decisions](docs/decisions) for the decisions made so far.
 
