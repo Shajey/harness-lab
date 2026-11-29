@@ -82,6 +82,16 @@ def summarise(event: dict) -> str:
     if kind == "tool_result":
         flag = " ERROR" if data["is_error"] else ""
         return f"   tool result{flag}: {data['content']}"
+    if kind == "context_compiled":
+        m = data["manifest"]
+        sections = ", ".join(f"{sec['name']} {sec['chars']}c" for sec in m["sections"])
+        return (
+            f"context [{m['policy']}] {sections}; facts now {m['facts_now']}, "
+            f"upcoming {m['facts_upcoming']}; turns {m['turns_included']}/{m['turns_total']}; "
+            f"~{m['estimated_input_tokens']} tokens"
+        )
+    if kind == "gate_decision":
+        return f"   gate: {data['tool']} -> {data['verdict']} ({data['reason']})"
     if kind == "turn_finished":
         return f"turn finished: {data['reason']} after {data['steps']} model calls"
     return f"{kind}: {json.dumps(data)}"

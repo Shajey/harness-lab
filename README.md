@@ -6,9 +6,9 @@ The goal is understanding, not a framework. Every mechanism should be visible in
 
 ## Status
 
-Milestone 1, increment 2: kernel loop, tools (mock calendar, handbook), state boundary, policy gate and budget ledger. No paid model calls yet.
+Milestone 1, increment 3: kernel loop, tools (mock calendar, handbook), state boundary, policy gate, budget ledger, temporal memory and context compiler. No paid model calls yet.
 
-Try it: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`.
+Try it: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`. For memory across sessions: `uv run python apps/memory_demo.py`.
 
 See [docs/charter](docs/charter/README.md) for the charter and [docs/decisions](docs/decisions) for the decisions made so far.
 
