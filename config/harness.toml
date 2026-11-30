@@ -9,3 +9,19 @@ offline = "fake"               # tests and any run without --live
 # Milestone 1 spend limits in USD, enforced by the budget ledger before every paid call.
 hard_cap_usd = 50.00
 soft_stop_usd = 45.00          # at this point the harness stops and asks Shajey
+
+# The Council: who sits on it, and who writes the synthesis.
+# `model` names an entry in models.toml. Swap members or the chair here; no code changes.
+# The chair sees members' names (the synthesis is attributed); members critique each
+# other anonymously. With two members the chair is necessarily one of them or a third
+# model; switch it to compare.
+[council]
+chair = "claude-sonnet-5-5"
+
+[[council.members]]
+name = "Claude"
+model = "claude-sonnet-5-5"
+
+[[council.members]]
+name = "ChatGPT"
+model = "gpt-6-1-sol"

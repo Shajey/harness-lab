@@ -26,6 +26,17 @@ cache_write_per_mtok = 2.50
 output_per_mtok = 10.00
 prices_checked = "2026-11-29"
 
+# OpenAI. Cached-input and cache-write prices are set equal to the input price until
+# they are checked: that can only over-estimate cost, which is the safe direction.
+[models.gpt-6-1-sol]
+provider = "openai"
+model_id = "gpt-6.1-sol"
+input_per_mtok = 2.00
+cached_input_per_mtok = 2.00
+cache_write_per_mtok = 2.00
+output_per_mtok = 10.00
+prices_checked = "2026-11-29"
+
 # The fake provider costs nothing. Tests and offline runs use it.
 [models.fake]
 provider = "fake"

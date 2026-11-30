@@ -18,6 +18,9 @@ dist/
 # Run output: traces can contain model outputs; summaries are copied to docs/ by hand
 runs/
 
+# Your own data (the Council's decision log): private, never committed
+data/
+
 # OS and editors
 .DS_Store
 .vscode/
