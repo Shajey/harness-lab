@@ -9,6 +9,9 @@ Everything they write is marked "(stand-in)" so it is never mistaken for real ad
 
 from __future__ import annotations
 
+import json
+import re
+
 from harness.providers.base import ModelRequest, ModelResponse
 from harness.providers.fake import ResponderProvider, say
 
@@ -35,7 +38,7 @@ def standin_member(index: int, name: str) -> ResponderProvider:
             )
         if request.system == prompts.CRITIC_SYSTEM:
             return say(
-                f"(stand-in {name}) Response A: strongest point is its clear "
+                f"(stand-in {name}) The other answer: strongest point is its clear "
                 "recommendation; weakest is that it under-weights my main concern. "
                 f"It does not change my view. My recommendation now: {stance}."
             )
@@ -45,30 +48,47 @@ def standin_member(index: int, name: str) -> ResponderProvider:
 
 
 def standin_chair(member_names: list[str]) -> ResponderProvider:
-    """A scripted chair that writes a brief in the required structure, with sources."""
-    first, second = member_names[0], member_names[1]
+    """A scripted chair that replies with a structured brief, citing letters and quotes.
+
+    Like a real chair, it sees only letters. It quotes each member's recommendation from
+    the text in front of it, so the harness's quote check finds every quote.
+    """
 
     def respond(request: ModelRequest) -> ModelResponse:
         if request.system != prompts.CHAIR_SYSTEM:
             raise ValueError("the stand-in chair only synthesises")
-        request_text = request.messages[-1].content[0].text
-        question = request_text.split("\n")[1]  # the line after "# Question from Shajey"
-        return say(
-            f"## Question\n(stand-in chair) {question}\n\n"
-            "## Where they agree\n"
-            f"- The first users are Shajey alone [{first}, {second}]\n\n"
-            "## Where they disagree\n"
-            f"- Start small and extend later [{first}] vs design for the larger version "
-            f"now [{second}]\n\n"
-            "## Options\n"
-            f"- **Start small.** Pros: low cost and complexity. Cons: may need rework. "
-            f"[{first}]\n"
-            f"- **Design for scale.** Pros: avoids a rewrite. Cons: slower to first use. "
-            f"[{second}]\n\n"
-            "## Recommendation [Chair]\n"
-            "Start small, because the first users are known and few. [Chair]\n\n"
-            "## Open questions for Shajey\n"
-            "- How soon would the larger version really be needed? [Chair]\n"
-        )
+        text = request.messages[-1].content[0].text
+        answers = dict(re.findall(
+            r'<member_response label="([A-Z])">\n.*?Recommendation: ([^.]+)\.', text, re.S))
+        letters = sorted(answers)[:2]
+        # Letters are shuffled per council, so find which letter holds which stance.
+        small = next((k for k in letters if answers[k].startswith("start small")), letters[0])
+        ahead = next(k for k in letters if k != small)
+        brief = {
+            "summary": "(stand-in chair) The members agree on who the first users are and "
+                       "disagree on how far to design ahead.",
+            "agreements": [{
+                "point": "The first users are Shajey alone.", "sources": letters,
+                "quotes": {k: "Assumption: the first users are Shajey alone" for k in letters},
+            }],
+            "disagreements": [{
+                "point": "How far to design ahead",
+                "positions": [{"source": k, "position": answers[k], "quote": answers[k]}
+                              for k in letters],
+            }],
+            "options": [
+                {"title": "Start small", "description": answers[small],
+                 "pros": ["low cost and complexity"], "cons": ["may need rework"],
+                 "sources": [small]},
+                {"title": "Design ahead", "description": answers[ahead],
+                 "pros": ["avoids a rewrite"], "cons": ["slower to first use"],
+                 "sources": [ahead]},
+            ],
+            "recommendation": {"option": 1, "reasoning": "The first users are known and few.",
+                               "would_change_if": "Other people start using it soon."},
+            "open_questions": ["How soon would the larger version really be needed?"],
+            "chair_additions": ["Revisit after ten real councils."],
+        }
+        return say(json.dumps(brief, indent=2))
 
     return ResponderProvider(respond)

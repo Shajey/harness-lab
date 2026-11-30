@@ -7,10 +7,14 @@ other turn. The Council adds only the choreography: who is asked what, in which 
 and what they are allowed to see.
 
     Round 1, answer:    each member gets the same brief, alone. No member sees another.
-    Round 2, critique:  each member sees the others' answers, labelled "Response A", ...
+    Round 2, critique:  each member sees the others' answers, labelled "Member A", ...
                         (anonymous, so ideas are judged rather than authors).
-    Round 3, synthesis: the chair sees everything with names, and writes a decision brief
-                        in which every point is tagged with its source.
+    Round 3, synthesis: the chair sees everything, also by letter only, and replies with a
+                        structured brief in which every point cites letters and quotes.
+    Provenance:         the harness, not a model, puts the names back and checks every
+                        quote word for word against what that member wrote.
+
+The letters are shuffled for every council, so "Member A" is not always the same model.
 
 Nothing in a round acts on the world. The output is advice; Shajey decides afterwards.
 """
@@ -18,8 +22,10 @@ Nothing in a round acts on the world. The output is advice; Shajey decides after
 from __future__ import annotations
 
 import hashlib
+import json
+import random
 import string
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from harness.budget import BudgetLedger, estimate_input_tokens
@@ -29,6 +35,8 @@ from harness.providers.base import Message, ModelRequest, Provider, Text
 from harness.trace import Trace, read_trace
 
 from . import prompts
+from .render import render_brief
+from .synthesis import Synthesis, parse_synthesis
 
 
 @dataclass(frozen=True)
@@ -57,7 +65,9 @@ class CouncilResult:
     # For each critic, which letter stood for which member. Kept for the record and the
     # trace; never shown to the critic.
     labels: dict[str, dict[str, str]] = field(default_factory=dict)
-    synthesis: str = ""
+    letters: dict[str, str] = field(default_factory=dict)  # "A" -> member name, this council
+    synthesis: str = ""  # the chair's reply exactly as written
+    structured: Synthesis | None = None  # the same, parsed, with names and quote checks
     cost_usd: float | None = None
 
 
@@ -71,6 +81,7 @@ def convene(
     earlier_decisions: str = "",
     budget: BudgetLedger | None = None,
     max_tokens: int | None = None,
+    rng: random.Random | None = None,
 ) -> CouncilResult:
     if len(members) < 2:
         raise ValueError("A council needs at least two members")
@@ -89,23 +100,40 @@ def convene(
         result.answers[member.name] = _ask(member, prompts.MEMBER_SYSTEM, brief, "answer",
                                            trace, budget, max_tokens)
 
-    # Round 2: anonymous critique.
+    # One secret key per council: which letter stands for which member. Shuffled so a
+    # letter carries no hint across councils. Recorded in the trace, never sent to a model.
+    shuffled = list(members)
+    (rng or random.SystemRandom()).shuffle(shuffled)
+    result.letters = {string.ascii_uppercase[i]: m.name for i, m in enumerate(shuffled)}
+    letter_of = {name: letter for letter, name in result.letters.items()}
+    trace.record("council_letters", letters=result.letters)
+
+    # Round 2: anonymous critique. Each critic sees the others under the council's letters.
     for critic in members:
-        others = [m for m in members if m.name != critic.name]
-        labels = {f"Response {string.ascii_uppercase[i]}": m.name for i, m in enumerate(others)}
-        result.labels[critic.name] = labels
-        trace.record("council_labels", critic=critic.name, labels=labels)
-        request = prompts.critique_request(
-            brief, result.answers[critic.name],
-            {label: result.answers[name] for label, name in labels.items()},
-        )
+        others = {letter_of[m.name]: result.answers[m.name] for m in members if m is not critic}
+        result.labels[critic.name] = {f"Member {k}": result.letters[k] for k in sorted(others)}
+        trace.record("council_labels", critic=critic.name, labels=result.labels[critic.name])
+        request = prompts.critique_request(brief, result.answers[critic.name], others)
         result.critiques[critic.name] = _ask(critic, prompts.CRITIC_SYSTEM, request,
                                              "critique", trace, budget, max_tokens)
 
-    # Round 3: attributed synthesis by the chair.
-    request = prompts.chair_request(brief, result.answers, result.critiques)
+    # Round 3: synthesis by the chair, from letters only.
+    request = prompts.chair_request(
+        brief,
+        {letter_of[name]: text for name, text in result.answers.items()},
+        {letter_of[name]: text for name, text in result.critiques.items()},
+    )
     result.synthesis = _ask(chair, prompts.CHAIR_SYSTEM, request, "synthesis", trace, budget,
                             max_tokens)
+
+    # Provenance: names back on, every quote checked against its member's own words.
+    member_texts = {m.name: result.answers[m.name] + "\n" + result.critiques[m.name]
+                    for m in members}
+    result.structured = parse_synthesis(result.synthesis, result.letters, member_texts)
+    found, given = result.structured.provenance()
+    trace.record("provenance_checked", quotes_found=found, quotes_given=given,
+                 unknown_letters=result.structured.unknown_labels,
+                 parse_error=result.structured.parse_error)
 
     result.cost_usd = _round_cost(trace) if budget is not None else None
     trace.record("council_finished", council_id=council_id, cost_usd=result.cost_usd)
@@ -174,12 +202,9 @@ def save(result: CouncilResult, folder: Path) -> tuple[Path, Path]:
     """Write the decision brief and the full transcript next to the trace."""
     folder.mkdir(parents=True, exist_ok=True)
     brief_path = folder / "brief.md"
-    cost = "offline (no cost)" if result.cost_usd is None else f"${result.cost_usd:.4f}"
-    brief_path.write_text(
-        f"# Council {result.council_id}\n\n"
-        f"Members: {', '.join(result.answers)}. {result.chair}. Cost: {cost}.\n\n"
-        f"{result.synthesis}\n"
-    )
+    brief_path.write_text(render_brief(result))
+    # The same brief as data, for the browser view and for graders.
+    (folder / "brief.json").write_text(json.dumps(as_data(result), indent=2))
     transcript_path = folder / "transcript.md"
     parts = [f"# Council {result.council_id}: full transcript", result.brief]
     for name, text in result.answers.items():
@@ -187,6 +212,18 @@ def save(result: CouncilResult, folder: Path) -> tuple[Path, Path]:
     for name, text in result.critiques.items():
         seen = ", ".join(f"{label} = {who}" for label, who in result.labels[name].items())
         parts.append(f"## Round 2: {name}'s critique (saw {seen})\n\n{text}")
-    parts.append(f"## Round 3: synthesis by {result.chair}\n\n{result.synthesis}")
+    key = ", ".join(f"Member {k} = {v}" for k, v in result.letters.items())
+    parts.append(f"## Round 3: synthesis by {result.chair} (letters: {key})\n\n"
+                 f"{result.synthesis}")
     transcript_path.write_text("\n\n".join(parts) + "\n")
     return brief_path, transcript_path
+
+
+def as_data(result: CouncilResult) -> dict:
+    """Everything about a council as plain data (JSON-ready)."""
+    data = {k: v for k, v in asdict(result).items() if k != "structured"}
+    data["structured"] = asdict(result.structured) if result.structured else None
+    if result.structured:
+        found, given = result.structured.provenance()
+        data["provenance"] = {"quotes_found": found, "quotes_given": given}
+    return data
