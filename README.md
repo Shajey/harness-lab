@@ -8,9 +8,9 @@ The goal is understanding, not a framework. Every mechanism should be visible in
 
 ## Status
 
-Shared harness parts are built (loop, providers, trace, tools, gate, budget, temporal memory, context compiler). Next: the Council, offline first (increment C2), then live members (C3). No paid model calls yet.
+Shared harness parts are built (loop, providers, trace, tools, gate, budget, temporal memory, context compiler, and an offline scenario runner with graders and frozen thresholds). Next: the Council, offline first (increment C2), then live members (C3). No paid model calls yet.
 
-Try it: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`. For memory across sessions: `uv run python apps/memory_demo.py`.
+Try it: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`. For memory across sessions: `uv run python apps/memory_demo.py`. For an offline evaluation run: `uv run python -m evals.runner --scenario the_move --config C --fake good`.
 
 See [docs/charter](docs/charter/README.md) for the charter and [docs/decisions](docs/decisions) for the decisions made so far.
 
