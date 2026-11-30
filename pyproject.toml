@@ -8,6 +8,9 @@ requires-python = ">=3.12"
 # The provider SDK arrives with the live smoke test (increment 5).
 dependencies = []
 
+[project.scripts]
+council = "harness.council.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8",
