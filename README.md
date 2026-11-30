@@ -12,6 +12,8 @@ Shared harness parts are built, and the Council runs offline with stand-in membe
 
 Try the Council offline: `uv run council ask "your question"` (stand-in members, no cost), then `uv run council decide <id> "decision" --reason "why"`.
 
+Or use the web app: build it once with `cd web && npm install && npm run build`, then run `uv run council-web` and open http://127.0.0.1:8765. See [lab note 008](docs/lab-notes/008-council-web-app.md).
+
 Other demos: `uv run python apps/cli.py`, then read the trace with `uv run python -m harness.trace runs/<run_id>/trace.jsonl`. For memory across sessions: `uv run python apps/memory_demo.py`. For an offline evaluation run: `uv run python -m evals.runner --scenario the_move --config C --fake good`.
 
 See [docs/charter](docs/charter/README.md) for the charter and [docs/decisions](docs/decisions) for the decisions made so far.

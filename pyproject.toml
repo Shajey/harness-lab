@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 council = "harness.council.cli:main"
+council-web = "harness.web.server:main"
 
 [dependency-groups]
 dev = [

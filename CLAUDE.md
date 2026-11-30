@@ -27,4 +27,8 @@ The product is **the Council** (see `docs/charter/README.md`): a harness that co
 uv sync
 uv run pytest
 uv run ruff check
+uv run council-web            # the web app on http://127.0.0.1:8765 (offline unless --live)
+cd web && npm test && npm run build   # front end: tests and build
 ```
+
+The browser app never calls a model; it talks only to the local server, which runs the same engine as `council ask` (ADR-0010, `docs/api/council-api.md`).
