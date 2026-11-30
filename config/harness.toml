@@ -17,6 +17,7 @@ soft_stop_usd = 45.00          # at this point the harness stops and asks Shajey
 # model; switch it to compare.
 [council]
 chair = "claude-sonnet-5-5"
+max_tokens = 16000             # per reply, thinking included; sets the worst-case cost check
 
 [[council.members]]
 name = "Claude"

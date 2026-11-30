@@ -8,7 +8,7 @@ The goal is understanding, not a framework. Every mechanism should be visible in
 
 ## Status
 
-Shared harness parts are built (loop, providers, trace, tools, gate, budget, temporal memory, context compiler, and an offline scenario runner with graders and frozen thresholds). Next: the Council, offline first (increment C2), then live members (C3). No paid model calls yet.
+Shared harness parts are built, and the Council runs offline with stand-in members or live with real Claude and ChatGPT (`--live`, asks before spending; see lab note 006).
 
 Try the Council offline: `uv run council ask "your question"` (stand-in members, no cost), then `uv run council decide <id> "decision" --reason "why"`.
 
