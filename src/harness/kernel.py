@@ -15,7 +15,10 @@ of one of these steps. Increment 2 adds two of them:
     * the policy gate wraps step 3: every tool call is checked before it runs, and tools
       that return untrusted text "taint" the rest of the turn.
 
-Both are optional parameters so the bare loop from increment 1 still reads on its own.
+Increment 3 adds the context compiler before step 2: it decides what the model sees
+(time, remembered facts, a window of the conversation) and records a manifest.
+
+All three are optional parameters so the bare loop from increment 1 still reads on its own.
 The live provider (increment 5) will refuse to run without a ledger.
 """
 
@@ -25,6 +28,7 @@ from dataclasses import dataclass, field
 
 from .budget import BudgetExceeded, BudgetLedger, SoftStopReached
 from .config import ModelSpec
+from .context import ContextCompiler
 from .gate import PendingAction, PolicyGate
 from .providers.base import Message, ModelRequest, Provider, Text, ToolCall, ToolResult
 from .tools import Tool
@@ -62,6 +66,7 @@ def run_turn(
     gate: PolicyGate | None = None,
     budget: BudgetLedger | None = None,
     model: ModelSpec | None = None,
+    compiler: ContextCompiler | None = None,
 ) -> TurnResult:
     if budget is not None and model is None:
         raise ValueError("A budget needs a model spec, because prices come from the spec.")
@@ -75,16 +80,20 @@ def run_turn(
 
     for step in range(1, max_steps + 1):
         # Step 2: ask the model.
-        request = ModelRequest(
-            system=system,
-            messages=list(conversation.messages),
-            tools=[tool.spec for tool in tools],
-        )
+        # Step 2a: decide what the model sees. Without a compiler it sees everything.
+        specs = [tool.spec for tool in tools]
+        if compiler is not None:
+            request, manifest = compiler.compile(system, conversation.messages, specs)
+            trace.record("context_compiled", step=step, manifest=manifest)
+        else:
+            request = ModelRequest(system=system, messages=list(conversation.messages),
+                                   tools=specs)
         trace.record(
             "model_request",
             step=step,
             n_messages=len(request.messages),
             n_tools=len(request.tools),
+            system=request.system,
             messages=request.messages,  # the full context, so you can see what the model saw
         )
 

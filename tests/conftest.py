@@ -19,3 +19,9 @@ def clock():
 @pytest.fixture
 def trace(clock, tmp_path: Path):
     return Trace(clock, runs_dir=tmp_path, run_id="test")
+
+
+@pytest.fixture
+def start():
+    """The fixed time every test starts at."""
+    return START
