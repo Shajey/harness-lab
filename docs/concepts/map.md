@@ -34,3 +34,6 @@ flowchart LR
 | Memory | What does the harness know about the user, and since when? | `src/harness/memory.py` | 3 |
 | Context compiler | What does the model see on this call, and why? | `src/harness/context.py` | 3 |
 | Scenarios and graders | Did it work, judged by state rather than words? | `evals/` | 4 |
+| Council member | Who answers, and how do we reach them (API now; MCP or CLI later)? | `src/harness/council/members.py` | C2 |
+| Council round | Independent answers, anonymous critique, attributed synthesis | `src/harness/council/round.py` | C2 |
+| Decision log | What did Shajey decide, when, why, and from whose advice? | `src/harness/council/decisions.py` | C2 |
