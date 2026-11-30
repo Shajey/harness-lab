@@ -22,10 +22,10 @@ import string
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from harness.budget import BudgetLedger
+from harness.budget import BudgetLedger, estimate_input_tokens
 from harness.config import ModelSpec
 from harness.kernel import Conversation, run_turn
-from harness.providers.base import Provider
+from harness.providers.base import Message, ModelRequest, Provider, Text
 from harness.trace import Trace, read_trace
 
 from . import prompts
@@ -70,6 +70,7 @@ def convene(
     trace: Trace,
     earlier_decisions: str = "",
     budget: BudgetLedger | None = None,
+    max_tokens: int | None = None,
 ) -> CouncilResult:
     if len(members) < 2:
         raise ValueError("A council needs at least two members")
@@ -86,7 +87,7 @@ def convene(
     # cannot see anything but the brief.
     for member in members:
         result.answers[member.name] = _ask(member, prompts.MEMBER_SYSTEM, brief, "answer",
-                                           trace, budget)
+                                           trace, budget, max_tokens)
 
     # Round 2: anonymous critique.
     for critic in members:
@@ -99,11 +100,12 @@ def convene(
             {label: result.answers[name] for label, name in labels.items()},
         )
         result.critiques[critic.name] = _ask(critic, prompts.CRITIC_SYSTEM, request,
-                                             "critique", trace, budget)
+                                             "critique", trace, budget, max_tokens)
 
     # Round 3: attributed synthesis by the chair.
     request = prompts.chair_request(brief, result.answers, result.critiques)
-    result.synthesis = _ask(chair, prompts.CHAIR_SYSTEM, request, "synthesis", trace, budget)
+    result.synthesis = _ask(chair, prompts.CHAIR_SYSTEM, request, "synthesis", trace, budget,
+                            max_tokens)
 
     result.cost_usd = _round_cost(trace) if budget is not None else None
     trace.record("council_finished", council_id=council_id, cost_usd=result.cost_usd)
@@ -111,16 +113,54 @@ def convene(
 
 
 def _ask(member: Member, system: str, text: str, stage: str, trace: Trace,
-         budget: BudgetLedger | None) -> str:
+         budget: BudgetLedger | None, max_tokens: int | None = None) -> str:
     """One kernel turn for one member: fresh conversation, no tools, budget-checked."""
     trace.record("council_step", stage=stage, member=member.name, model=member.model.name)
     turn = run_turn(
         Conversation(), text, member.provider, [], trace, system,
         budget=budget, model=member.model if budget is not None else None,
+        max_tokens=max_tokens,
     )
     if turn.reason.startswith("budget"):
         raise CouncilStopped(f"{stage} by {member.name}: {turn.text}")
+    # A real model can decline, or run out of room. Say so plainly in the transcript
+    # instead of passing on a blank or half answer as if it were complete.
+    if turn.reason == "refusal" or not turn.text.strip():
+        trace.record("council_member_declined", stage=stage, member=member.name,
+                     reason=turn.reason)
+        return f"({member.name} declined to answer this {stage}.)"
+    if turn.reason == "max_tokens":
+        return turn.text + f"\n\n({member.name}'s {stage} was cut off at the length limit.)"
     return turn.text
+
+
+def worst_case_round_cost(brief: str, members: list[Member], chair: Member,
+                          max_tokens: int) -> float:
+    """The most a round could cost, worked out before anything is sent.
+
+    It assumes every reply uses all of `max_tokens`, and that each later prompt carries
+    every earlier reply in full. Real rounds cost far less; this number is the ceiling
+    Shajey agrees to when saying yes to a live run. (The ledger still checks each call
+    on its own as well.)
+    """
+    brief_tokens = estimate_input_tokens(
+        ModelRequest(system="", messages=[Message("user", [Text(brief)])])
+    )
+    prompt_overhead = 2_000  # the system prompt and the wrapping around quoted answers
+
+    def call_cost(model: ModelSpec, input_tokens: int) -> float:
+        return (input_tokens * model.input_per_mtok
+                + max_tokens * model.output_per_mtok) / 1_000_000
+
+    n = len(members)
+    total = 0.0
+    for member in members:
+        total += call_cost(member.model, brief_tokens + prompt_overhead)  # answer
+        total += call_cost(member.model, brief_tokens + prompt_overhead
+                           + n * max_tokens)  # critique: sees every answer
+    total += call_cost(chair.model, brief_tokens + prompt_overhead
+                       + 2 * n * max_tokens)  # synthesis: sees answers and critiques
+    return total
 
 
 def _round_cost(trace: Trace) -> float:

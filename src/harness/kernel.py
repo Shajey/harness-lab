@@ -19,12 +19,13 @@ Increment 3 adds the context compiler before step 2: it decides what the model s
 (time, remembered facts, a window of the conversation) and records a manifest.
 
 All three are optional parameters so the bare loop from increment 1 still reads on its own.
-The live provider (increment 5) will refuse to run without a ledger.
+Live providers are built only by `make_provider(..., live=True)`, and the council passes
+a ledger on every live call.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .budget import BudgetExceeded, BudgetLedger, SoftStopReached
 from .config import ModelSpec
@@ -67,6 +68,7 @@ def run_turn(
     budget: BudgetLedger | None = None,
     model: ModelSpec | None = None,
     compiler: ContextCompiler | None = None,
+    max_tokens: int | None = None,
 ) -> TurnResult:
     if budget is not None and model is None:
         raise ValueError("A budget needs a model spec, because prices come from the spec.")
@@ -88,6 +90,10 @@ def run_turn(
         else:
             request = ModelRequest(system=system, messages=list(conversation.messages),
                                    tools=specs)
+        if max_tokens is not None:
+            # The caller sets the reply limit. It matters twice: it caps the reply, and the
+            # budget ledger uses it to price the worst case before sending.
+            request = replace(request, max_tokens=max_tokens)
         trace.record(
             "model_request",
             step=step,

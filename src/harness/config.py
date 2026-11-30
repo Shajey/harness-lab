@@ -47,6 +47,10 @@ class CouncilSeat:
 class CouncilSettings:
     members: list[CouncilSeat]
     chair: str  # a name from models.toml
+    # Upper limit on each reply, thinking included. It bounds the worst-case cost the
+    # budget ledger checks before every call, so it is a cost setting as much as a
+    # length one.
+    max_tokens: int = 16000
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,7 @@ def load_config(config_dir: Path = CONFIG_DIR) -> HarnessConfig:
         council = CouncilSettings(
             members=[CouncilSeat(**seat) for seat in settings["council"]["members"]],
             chair=settings["council"]["chair"],
+            max_tokens=settings["council"].get("max_tokens", 16000),
         )
     config = HarnessConfig(
         models=models,

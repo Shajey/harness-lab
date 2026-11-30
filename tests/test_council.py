@@ -185,8 +185,10 @@ def test_command_line_ask_decide_log(tmp_path, monkeypatch, capsys):
     assert saved["decisions"][0]["council_id"] == council_id
 
 
-def test_live_is_refused_until_c3(monkeypatch):
-    with pytest.raises(SystemExit, match="increment C3"):
+def test_live_without_keys_is_refused_before_anything_is_built(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    with pytest.raises(SystemExit, match="ANTHROPIC_API_KEY, OPENAI_API_KEY"):
         council_main(["ask", QUESTION, "--live"])
 
 
