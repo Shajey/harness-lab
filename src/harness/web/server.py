@@ -403,10 +403,11 @@ def _structured_brief(folder: Path) -> dict | None:
     if not path.exists():
         return None
     try:
-        data = json.loads(path.read_text())
+        saved = json.loads(path.read_text())
     except json.JSONDecodeError:
         return None
-    if data.get("parse_error"):
+    data = saved.get("structured")  # brief.json holds the whole council; this is the brief
+    if not data or data.get("parse_error"):
         return None  # the UI then shows the chair's text as written
     checks = [c for p in data.get("agreements", []) for c in p.get("checks", [])]
     checks += [p["check"] for d in data.get("disagreements", []) for p in d.get("positions", [])

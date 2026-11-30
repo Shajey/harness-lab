@@ -69,7 +69,12 @@ def test_full_council_from_the_browser(server):
 
     assert set(council["answers"]) == {"Claude", "ChatGPT"}
     assert set(council["critiques"]) == {"Claude", "ChatGPT"}
-    assert council["synthesis_text"] or council["synthesis"]
+    assert council["synthesis_text"]
+    brief = council["synthesis"]  # the structured brief the engine saved, with names restored
+    assert brief["options"] and brief["provenance"]["total"] > 0
+    assert brief["provenance"]["verified"] == brief["provenance"]["total"]
+    sources = {s for o in brief["options"] for s in o["sources"]}
+    assert sources <= {"Claude", "ChatGPT", "chair"}
     assert council["question"] == "SQLite or JSON?"
     assert "SQLite or JSON?" in council["brief"]
     assert council["cost_usd"] == 0
