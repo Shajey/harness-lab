@@ -5,8 +5,12 @@ description = "A small, readable agent harness for learning harness engineering"
 readme = "README.md"
 requires-python = ">=3.12"
 # Runtime dependencies are added only when an increment needs them.
-# The provider SDK arrives with the live smoke test (increment 5).
-dependencies = []
+# The official provider SDKs are the only model dependencies (see ADR-0005).
+# They are imported only by the live adapters, so offline runs never touch them.
+dependencies = [
+    "anthropic>=2.14.0",
+    "openai>=3.60.0",
+]
 
 [dependency-groups]
 dev = [

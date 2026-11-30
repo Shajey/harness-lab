@@ -22,3 +22,6 @@ runs/
 .DS_Store
 .vscode/
 .idea/
+
+# Council decisions and the spend ledger: personal working state, not source code
+lab_state/

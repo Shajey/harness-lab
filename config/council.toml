@@ -1,0 +1,20 @@
+# The Council: who sits on it, who chairs it, and how a round runs.
+#
+# Members and the chair name models from models.toml, so swapping a member is a config
+# edit. A member's `name` is how Shajey sees it in the decision brief; the model never
+# sees its own or another member's name during critique and synthesis (see ADR-0005).
+
+[council]
+chair = "claude-sonnet-5-5"   # writes the synthesis; sees members only as "Member A/B"
+critique = true               # one anonymous cross-critique round before the synthesis
+answer_max_tokens = 8000      # cap per member answer and per critique
+synthesis_max_tokens = 8000   # cap for the chair's synthesis
+recent_decisions = 20         # how many earlier decisions each brief carries
+
+[[council.members]]
+name = "Claude"
+model = "claude-sonnet-5-5"
+
+[[council.members]]
+name = "ChatGPT"
+model = "gpt-5-4-mini"

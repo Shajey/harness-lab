@@ -14,6 +14,13 @@ flowchart LR
     T --> S[State boundary]
     S --> M[(Memory)]
     S --> CAL[(Calendar)]
+    U --> CO[Council]
+    CO --> CM[call_model]
+    CM --> P
+    CM --> B
+    CM --> TR
+    CO --> S
+    S --> DL[(Decision log)]
     K --> B[Budget ledger]
     K --> TR[(Trace)]
     G --> TR
@@ -33,4 +40,8 @@ flowchart LR
 | Budget ledger | Can we afford this call? | `src/harness/budget.py` | 2 |
 | Memory | What does the harness know about the user, and since when? | `src/harness/memory.py` | 3 |
 | Context compiler | What does the model see on this call, and why? | `src/harness/context.py` | 3 |
-| Scenarios and graders | Did it work, judged by state rather than words? | `evals/` | 4 |
+| Shared model call | How does any capability call a model with budget and trace? | `src/harness/calls.py` | 4 |
+| Council | How do several models advise, and how does Shajey decide? | `src/harness/council/` | 4 |
+| Provenance check | Did each member really say what the synthesis claims? | `src/harness/council/synthesis.py` | 4 |
+| Decision log | What has Shajey decided, when, why, and from whom? | `src/harness/council/decisions.py` | 4 |
+| Scenarios and graders | Did it work, judged by state rather than words? | `evals/` | later |

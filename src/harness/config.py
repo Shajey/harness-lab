@@ -19,7 +19,7 @@ class ModelSpec:
     """One model from config/models.toml: who serves it and what it costs."""
 
     name: str  # our name for it, e.g. "claude-haiku-5-5"
-    provider: str  # which adapter talks to it: "anthropic" or "fake"
+    provider: str  # which adapter talks to it: "anthropic", "openai" or "fake"
     model_id: str  # the exact ID sent to the provider's API
     input_per_mtok: float  # USD per million input tokens
     cached_input_per_mtok: float  # USD per million input tokens read from cache
@@ -27,6 +27,11 @@ class ModelSpec:
     output_per_mtok: float  # USD per million output tokens (thinking included)
     prices_checked: str  # date the prices were last read from the provider's page
     max_prompt_tokens_at_this_price: int | None = None
+    # False until someone has checked the prices against the provider's pricing page.
+    # Live runs refuse an unverified model, because the budget ledger trusts these numbers.
+    prices_verified: bool = True
+    # Anthropic only: ask the API to retry a safety refusal on a fallback model.
+    server_fallback: bool = False
 
 
 @dataclass(frozen=True)

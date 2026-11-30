@@ -2,21 +2,31 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from harness.config import ModelSpec
 
 from .base import Provider
 
 
-def make_provider(spec: ModelSpec, script=None) -> Provider:
+def make_provider(spec: ModelSpec, script=None, client: Any = None) -> Provider:
     """Build the adapter for a model from the catalogue.
 
-    Real providers arrive in increment 5. Until then, only the fake provider exists, so no
-    code path in the repository can spend money.
+    The live adapters create an SDK client (which reads the API key from the environment)
+    only when no `client` is passed. Tests pass a stand-in client, so they never reach a
+    real API. Whether a live call is allowed at all is decided by the app (--live) and
+    the budget ledger, not here.
     """
     if spec.provider == "fake":
         from .fake import FakeProvider
 
         return FakeProvider(script or [])
-    raise NotImplementedError(
-        f"Provider {spec.provider!r} is added in increment 5 (live smoke test)."
-    )
+    if spec.provider == "anthropic":
+        from .anthropic_api import AnthropicProvider
+
+        return AnthropicProvider(spec, client)
+    if spec.provider == "openai":
+        from .openai_api import OpenAIProvider
+
+        return OpenAIProvider(spec, client)
+    raise ValueError(f"No adapter for provider {spec.provider!r}")

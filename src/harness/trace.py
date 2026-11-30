@@ -70,12 +70,14 @@ def summarise(event: dict) -> str:
     if kind == "user_message":
         return f"user: {data['text']}"
     if kind == "model_request":
-        return f"-> model ({data['n_messages']} messages, {data['n_tools']} tools)"
+        who = f" for {data['purpose']}" if data.get("purpose") else ""
+        return f"-> model{who} ({data['n_messages']} messages, {data['n_tools']} tools)"
     if kind == "model_response":
         u = data["usage"]
+        cost = f", ${data['cost_usd']:.4f}" if data.get("cost_usd") is not None else ""
         return (
-            f"<- model [{data['stop_reason']}] {data['text']!r} "
-            f"(in {u['input_tokens']}, out {u['output_tokens']}, model {data['model_id']})"
+            f"<- model [{data['stop_reason']}] {_short(data['text'])!r} "
+            f"(in {u['input_tokens']}, out {u['output_tokens']}, model {data['model_id']}{cost})"
         )
     if kind == "tool_call":
         return f"   tool call {data['name']}({json.dumps(data['input'])})"
@@ -92,9 +94,41 @@ def summarise(event: dict) -> str:
         )
     if kind == "gate_decision":
         return f"   gate: {data['tool']} -> {data['verdict']} ({data['reason']})"
+    if kind == "council_started":
+        members = ", ".join(f"{k} ({v})" for k, v in data["members"].items())
+        return f"COUNCIL on {data['question']!r}: {members}; chair {data['chair']}"
+    if kind == "council_brief":
+        return f"   brief sent to every member: {len(data['brief'])} chars, sha256 {data['sha256']}"
+    if kind == "council_labels":
+        return "   anonymous labels: " + ", ".join(f"{k}={v}" for k, v in data["labels"].items())
+    if kind == "council_phase":
+        return f"-- phase: {data['phase']}"
+    if kind == "budget_checked":
+        return (f"   budget ok: worst case ${data['worst_case_usd']:.4f}, "
+                f"spent ${data['spent_usd']:.4f}")
+    if kind == "synthesis_checked":
+        if data["parse_error"]:
+            return f"   synthesis NOT structured: {data['parse_error']}"
+        return (
+            f"   provenance: {data['quotes_verified']}/{data['quotes_total']} quotes verified"
+            + (f"; unknown labels {data['unknown_labels']}" if data["unknown_labels"] else "")
+        )
+    if kind == "council_stopped":
+        return f"COUNCIL STOPPED: {data['detail']}"
+    if kind == "council_finished":
+        return f"council finished: cost ${data['cost_usd']:.4f}"
+    if kind == "state_intent":
+        return f"   state intent: {data['operation']} on {data['store']}"
+    if kind == "state_committed":
+        return f"   state committed: {data['hash_before']} -> {data['hash_after']}"
     if kind == "turn_finished":
         return f"turn finished: {data['reason']} after {data['steps']} model calls"
     return f"{kind}: {json.dumps(data)}"
+
+
+def _short(text: str, limit: int = 120) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 def main(argv: list[str]) -> None:
