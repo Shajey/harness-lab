@@ -37,3 +37,9 @@ class FixedClock:
     def advance(self, **kwargs: float) -> None:
         """Move time forward, e.g. clock.advance(days=1) or clock.advance(minutes=5)."""
         self._now = self._now + timedelta(**kwargs)
+
+    def set(self, when: datetime) -> None:
+        """Jump to a specific time. Scenarios use this to start each session on its date."""
+        if when.tzinfo is None:
+            raise ValueError("FixedClock needs a timezone-aware datetime")
+        self._now = when

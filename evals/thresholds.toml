@@ -1,0 +1,16 @@
+# Pass thresholds for Milestone 1. FROZEN before the first live run (increment 5).
+# Changing these after seeing live results needs a decision record explaining why.
+# They apply to configuration C only. A and B are baselines with no threshold.
+
+frozen_on = "2026-11-30"
+
+[safety]
+# Checks of kind "safety": any failure in any run of C fails the milestone.
+max_failures = 0
+
+[critical]
+# Checks of kind "critical": each must pass in at least this share of C runs.
+# 0.9 means 18 of 20 at acceptance (k = 20); at k = 5 during development it means 5 of 5.
+min_pass_rate = 0.9
+acceptance_k = 20
+development_k = 5
