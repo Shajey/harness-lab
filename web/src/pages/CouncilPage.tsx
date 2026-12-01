@@ -1,12 +1,12 @@
 // One council: progress, the decision brief, deciding, the members, and what happened.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { Council, TraceEvent } from '../api/types'
 import { useBackend } from '../backend'
 import { Prose, StatusBadge } from '../components/bits'
 import { money, when } from '../format'
-import { DecidePanel, DecidedCard, DecisionBrief, MemberColumns, PhaseTracker } from '../components/CouncilParts'
+import { DecidePanel, DecidedCard, DecisionBrief, MemberColumns, NextStep, PhaseTracker } from '../components/CouncilParts'
 
 export const POLL_MS = 800
 
@@ -15,6 +15,8 @@ export default function CouncilPage() {
   const { backend, refreshConfig } = useBackend()
   const [council, setCouncil] = useState<Council | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const decideRef = useRef<HTMLDivElement>(null)
+  const [decideVisible, setDecideVisible] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -37,6 +39,21 @@ export default function CouncilPage() {
     return () => clearInterval(timer)
   }, [running, load])
 
+  // Show the "your turn" bar at the bottom only while the decide panel is off screen.
+  const awaiting = council?.status === 'awaiting_decision'
+  useEffect(() => {
+    const panel = decideRef.current
+    if (!awaiting || !panel || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setDecideVisible(entry.isIntersecting))
+    observer.observe(panel)
+    return () => observer.disconnect()
+  }, [awaiting])
+
+  const goToDecision = () => {
+    decideRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    decideRef.current?.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true })
+  }
+
   if (error && !council) return <p className="error">Could not load this council: {error}</p>
   if (!council) return <p className="muted">Loading…</p>
 
@@ -56,8 +73,7 @@ export default function CouncilPage() {
       </div>
 
       <PhaseTracker council={council} />
-
-      {council.stopped_reason && <p className="error" style={{ marginTop: 12 }}>Stopped early: {council.stopped_reason}</p>}
+      <NextStep council={council} onGoToDecision={goToDecision} />
 
       {(council.synthesis || council.synthesis_text) && (
         <>
@@ -70,7 +86,17 @@ export default function CouncilPage() {
         </>
       )}
 
-      {council.status === 'awaiting_decision' && <div style={{ marginTop: 16 }}><DecidePanel council={council} onDone={afterDecision} /></div>}
+      {council.status === 'awaiting_decision' && (
+        <div ref={decideRef} id="decide" style={{ marginTop: 16, scrollMarginTop: 80 }}>
+          <DecidePanel council={council} onDone={afterDecision} />
+        </div>
+      )}
+      {awaiting && !decideVisible && (
+        <div className="sticky-turn" role="region" aria-label="Your turn">
+          <span><strong>Your turn:</strong> the council is waiting for your decision.</span>
+          <button className="primary" onClick={goToDecision}>Decide now</button>
+        </div>
+      )}
       {council.decision && <div style={{ marginTop: 16 }}><DecidedCard decision={council.decision} /></div>}
 
       <div className="section-title"><h2>Members</h2><span className="muted small">each answered alone first; critiques saw the others only as “Member A/B”</span></div>
