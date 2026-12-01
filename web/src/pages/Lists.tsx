@@ -56,8 +56,12 @@ export function DecisionsPage() {
     backend.decisions().then(setAll).catch((e: Error) => setError(e.message))
   }, [backend])
 
-  const shown = all === null ? null : focus ? historyOf(all, focus) : currentDecisions(all)
-  const revisedBy = new Map((all ?? []).filter((d) => d.revises).map((d) => [d.revises as string, d.decision_id]))
+  // Real and rehearsal decisions are separate logs with their own numbering.
+  const real = (all ?? []).filter((d) => !d.rehearsal)
+  const rehearsal = (all ?? []).filter((d) => d.rehearsal)
+  const pool = params.get('log') === 'rehearsal' ? rehearsal : real
+  const shown = all === null ? null : focus ? historyOf(pool, focus) : currentDecisions(real)
+  const revisedBy = new Map(pool.filter((d) => d.revises).map((d) => [d.revises as string, d.decision_id]))
 
   return (
     <>
@@ -96,6 +100,24 @@ export function DecisionsPage() {
           </ul>
         )}
       </section>
+      {!focus && rehearsal.length > 0 && (
+        <details className="card" style={{ marginTop: 16 }}>
+          <summary>Rehearsal decisions ({currentDecisions(rehearsal).length})</summary>
+          <p className="small muted">Made on rehearsal councils with stand-in members. Kept apart: they never reach a real council’s brief.</p>
+          <ul className="list">
+            {currentDecisions(rehearsal).map((d) => (
+              <li key={`r-${d.decision_id}`}>
+                <span className="badge mono">{d.decision_id}</span>
+                <div className="grow">
+                  <span className="title">{d.decision}</span>
+                  <div className="small muted">{when(d.decided_at)} · on “{d.question}”</div>
+                </div>
+                <span className="badge warn">rehearsal</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
   )
 }

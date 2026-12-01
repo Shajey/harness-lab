@@ -50,7 +50,7 @@ export function MemberColumns({ council }: { council: Council }) {
         return (
           <section key={m.name} className={`card member-col ${seatClass(m.name, council.members)}`}
                    aria-label={`${m.name}'s contribution`}>
-            <h3><SourceChip name={m.name} members={council.members} /> <span className="muted small mono">{m.model}</span></h3>
+            <h3><SourceChip name={m.name} members={council.members} /> <span className="muted small mono">{council.live ? m.model : 'stand-in'}</span></h3>
             <div className="card-body">
               {answer ? <Prose text={answer} /> : running ? <Waiting text="Writing an answer, alone" /> : <p className="waiting">No answer.</p>}
               {council.critique && (
@@ -207,8 +207,14 @@ export function DecidePanel({ council, onDone }: { council: Council; onDone: () 
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    backend.decisions().then((all) => setCurrent(currentDecisions(all))).catch(() => setCurrent([]))
-  }, [backend])
+    // Only decisions of the same kind can be revised: rehearsal with rehearsal, real with real.
+    backend.decisions()
+      .then((all) => {
+        const rehearsal = backend.kind === 'server' && !council.live
+        setCurrent(currentDecisions(all.filter((d) => Boolean(d.rehearsal) === rehearsal)))
+      })
+      .catch(() => setCurrent([]))
+  }, [backend, council.live])
 
   const ready = (choice === 'own' ? own.trim().length > 0 : true) && reason.trim().length > 0
 
@@ -243,6 +249,7 @@ export function DecidePanel({ council, onDone }: { council: Council; onDone: () 
       <h2>Your decision</h2>
       <p className="muted small" style={{ marginTop: 4 }}>
         The council advises; you decide. Nothing is recorded until you press Record.
+        {!council.live && ' This is a rehearsal, so the decision goes into the rehearsal log and never reaches a real council.'}
       </p>
       <div role="radiogroup" aria-label="Choose an option" style={{ marginTop: 12 }}>
         {options.map((o, i) => (

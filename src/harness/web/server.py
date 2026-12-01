@@ -110,7 +110,8 @@ class CouncilService:
         council = self.config.council
         blockers = self.live_blockers()
         return {
-            "engine": "offline" if not self.allow_live else "live-capable",
+            # "rehearsal": stand-in members only. "live": real models are allowed too.
+            "engine": "live" if self.allow_live else "rehearsal",
             "members": [self._member_info(seat.name, seat.model) for seat in council.members],
             "chair": self._member_info("Chair", council.chair),
             "critique": True,
@@ -129,14 +130,14 @@ class CouncilService:
         n = len(self.config.council.members)
         worst = 0.0
         if live:
-            brief = prompts.member_brief(question, context, self._decisions_text())
+            brief = prompts.member_brief(question, context, self._decisions_text(live))
             members = [Member(s.name, self.config.models[s.model], None)  # type: ignore[arg-type]
                        for s in self.config.council.members]
             chair_spec = self.config.models[self.config.council.chair]
             worst = worst_case_round_cost(brief, members, Member("Chair", chair_spec, None),  # type: ignore[arg-type]
                                           self.config.council.max_tokens)
         return {"worst_case_usd": worst, "calls": 2 * n + 1,
-                "earlier_decisions": len(self._current_decisions())}
+                "earlier_decisions": len(self._current_decisions(live))}
 
     # --- Councils ---------------------------------------------------------------------
 
@@ -168,7 +169,7 @@ class CouncilService:
                 members, chair = cli.standin_seats(self.config)
             trace = Trace(self.clock, runs_dir=self.runs_dir, run_id=job.council_id)
             result = convene(job.council_id, job.question, context, members, chair, trace,
-                             earlier_decisions=self._decisions_text(), budget=budget,
+                             earlier_decisions=self._decisions_text(job.live), budget=budget,
                              max_tokens=self.config.council.max_tokens if job.live else None)
             save(result, trace.path.parent)
         except CouncilStopped as exc:
@@ -192,7 +193,7 @@ class CouncilService:
         job = self.jobs.get(council_id)
         events = read_trace(folder / "trace.jsonl") if (folder / "trace.jsonl").exists() else []
         progress = _progress_from_trace(events)
-        decision = self._decision_for(council_id)
+        decision = self._decision_for(council_id, bool(meta.get("live")))
         running = bool(job and job.thread and job.thread.is_alive())
         finished = progress["synthesis_text"] is not None
 
@@ -268,15 +269,20 @@ class CouncilService:
         revises = body.get("revises") or None
         trace = Trace(self.clock, runs_dir=self.runs_dir,
                       run_id=f"decision-{datetime.now():%Y%m%d-%H%M%S-%f}")
-        log = DecisionLog(cli.DECISIONS_PATH, trace, self.clock)
+        log = DecisionLog(self._log_path(council["live"]), trace, self.clock)
         try:
             decision = log.record(council_id, council["question"], text, reason, revises=revises)
         except KeyError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc).strip("'\"")) from exc
-        return dataclasses.asdict(decision)
+        return {**dataclasses.asdict(decision), "rehearsal": not council["live"]}
 
     def decisions(self) -> list[dict]:
-        return [dataclasses.asdict(d) for d in self._all_decisions()]
+        """Real decisions, then rehearsal ones, each marked. Rehearsal decisions come from
+        stand-in councils and are never put into a live council's brief."""
+        real = [{**dataclasses.asdict(d), "rehearsal": False} for d in self._all_decisions(True)]
+        rehearsal = [{**dataclasses.asdict(d), "rehearsal": True}
+                     for d in self._all_decisions(False)]
+        return real + rehearsal
 
     # --- Helpers ----------------------------------------------------------------------
 
@@ -305,29 +311,37 @@ class CouncilService:
     def _ledger(self) -> BudgetLedger:
         return BudgetLedger(self.config.budget, cli.LEDGER_PATH)
 
-    def _all_decisions(self) -> list[Decision]:
-        """Read the log without opening it for writing (reading must change nothing)."""
-        if not cli.DECISIONS_PATH.exists():
-            return []
-        data = json.loads(cli.DECISIONS_PATH.read_text())
-        return [Decision(**d) for d in data["decisions"]]
+    @staticmethod
+    def _log_path(live: bool) -> Path:
+        """Real decisions go in the real log. Decisions from rehearsal (stand-in) councils go
+        in a separate file, so placeholder answers can never shape a real council's brief."""
+        return cli.DECISIONS_PATH if live else cli.DECISIONS_PATH.with_name(
+            "rehearsal-decisions.json")
 
-    def _current_decisions(self) -> list[Decision]:
-        all_ = self._all_decisions()
+    def _all_decisions(self, live: bool) -> list[Decision]:
+        """Read a log without opening it for writing (reading must change nothing)."""
+        path = self._log_path(live)
+        if not path.exists():
+            return []
+        return [Decision(**d) for d in json.loads(path.read_text())["decisions"]]
+
+    def _current_decisions(self, live: bool) -> list[Decision]:
+        all_ = self._all_decisions(live)
         revised = {d.revises for d in all_ if d.revises}
         return [d for d in all_ if d.decision_id not in revised]
 
-    def _decisions_text(self) -> str:
+    def _decisions_text(self, live: bool) -> str:
         """The current decisions as members see them in a brief (same format as the CLI)."""
         return "\n".join(
             f"- {d.decision_id} ({d.decided_at[:10]}): {d.question} -> {d.decision}. "
             f"Reason: {d.reason}"
-            for d in self._current_decisions()
+            for d in self._current_decisions(live)
         )
 
-    def _decision_for(self, council_id: str) -> dict | None:
-        matches = [d for d in self._all_decisions() if d.council_id == council_id]
-        return dataclasses.asdict(matches[-1]) if matches else None
+    def _decision_for(self, council_id: str, live: bool) -> dict | None:
+        matches = [d for d in self._all_decisions(live) if d.council_id == council_id]
+        return ({**dataclasses.asdict(matches[-1]), "rehearsal": not live}
+                if matches else None)
 
     def _folder(self, council_id: str) -> Path:
         if "/" in council_id or council_id.startswith(".") or not council_id:

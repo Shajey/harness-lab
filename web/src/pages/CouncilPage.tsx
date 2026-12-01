@@ -72,6 +72,12 @@ export default function CouncilPage() {
         <StatusBadge status={council.status} />
       </div>
 
+      {!council.live && (
+        <p className="notice small" role="note" style={{ marginTop: 0 }}>
+          <strong>Rehearsal council.</strong> The members are stand-ins with a fixed script and did not read
+          your question. Everything below shows how a council works, not real advice.
+        </p>
+      )}
       <PhaseTracker council={council} />
       <NextStep council={council} onGoToDecision={goToDecision} />
 

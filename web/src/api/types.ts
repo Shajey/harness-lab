@@ -107,6 +107,9 @@ export interface Decision {
   reason: string
   decided_at: string // ISO time
   revises: string | null // the decision_id this one replaces
+  // True for decisions made on rehearsal (stand-in) councils. They live in a separate log
+  // and never reach a live council's brief.
+  rehearsal?: boolean
 }
 
 export interface Council {
