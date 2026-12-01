@@ -53,6 +53,7 @@ def test_config_says_live_is_off_and_why(server):
     port, _, _ = server
     code, config = request(port, "GET", "/api/config")
     assert code == 200
+    assert config["engine"] == "rehearsal"
     assert [m["name"] for m in config["members"]] == ["Claude", "ChatGPT"]
     assert config["live_available"] is False
     assert any("--live" in b for b in config["live_blockers"])
@@ -86,6 +87,10 @@ def test_full_council_from_the_browser(server):
 
     code, decisions = request(port, "GET", "/api/decisions")
     assert [d["decision"] for d in decisions] == ["JSON for now"]
+    # A stand-in council's decision is a rehearsal: kept apart from the real log, so it
+    # can never appear in a live council's brief.
+    assert decisions[0]["rehearsal"] is True
+    assert not cli.DECISIONS_PATH.exists()
 
     code, events = request(port, "GET", f"/api/councils/{council['id']}/trace")
     assert any(e["type"] == "council_started" for e in events)

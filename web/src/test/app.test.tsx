@@ -33,7 +33,7 @@ describe('convening a council', () => {
   it('runs every phase and shows a checked decision brief', async () => {
     renderApp()
     await flush()
-    expect(screen.getByText('Demo mode')).toBeTruthy()
+    expect(screen.getByText('Demo: canned text')).toBeTruthy()
 
     const button = screen.getByRole('button', { name: 'Convene the council' }) as HTMLButtonElement
     expect(button.disabled).toBe(true) // no question yet
@@ -152,7 +152,8 @@ describe('convening a council', () => {
     await flush()
     const live = screen.getByRole('checkbox', { name: /Ask the real models/ }) as HTMLInputElement
     expect(live.disabled).toBe(true)
-    expect(screen.getByText(/Start the harness server for real councils/)).toBeTruthy()
+    expect(screen.getAllByText(/Start the harness server for real councils/).length).toBeGreaterThan(0)
+    expect(screen.getByText('This will be a rehearsal.')).toBeTruthy()
   })
 })
 

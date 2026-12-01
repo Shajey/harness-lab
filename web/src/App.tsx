@@ -57,10 +57,7 @@ export function Shell({ backend }: { backend: Backend }) {
           <NavLink to="/decisions">Decisions</NavLink>
         </nav>
         <div className="header-right">
-          <span className={`badge ${backend.kind === 'demo' ? 'warn' : 'ok'}`}
-                title={backend.kind === 'demo' ? 'Simulated in the browser. Start the harness server for real councils.' : `Connected to the harness (${config.engine} engine)`}>
-            {backend.kind === 'demo' ? 'Demo mode' : `Harness: ${config.engine}`}
-          </span>
+          <ModeBadge kind={backend.kind} config={config} />
           <span className="budget" title="Spend across all providers, against the hard cap">
             Spent {money(spent_usd)} of {money(hard_cap_usd)}
             <span className="meter" aria-hidden="true"><div style={{ width: `${used}%` }} /></span>
@@ -85,4 +82,14 @@ export default function App() {
   useEffect(() => { chooseBackend().then(setBackend) }, [])
   if (!backend) return <main><p className="muted">Starting…</p></main>
   return <BrowserRouter><Shell backend={backend} /></BrowserRouter>
+}
+
+function ModeBadge({ kind, config }: { kind: Backend['kind']; config: CouncilConfig }) {
+  if (kind === 'demo') {
+    return <span className="badge warn" title="Simulated in the browser with canned text. Start the harness server for real councils.">Demo: canned text</span>
+  }
+  if (config.live_available) {
+    return <span className="badge ok" title="Real models can be asked. Each live council shows its cost first.">Live ready</span>
+  }
+  return <span className="badge warn" title={config.live_blockers.join(' ')}>Rehearsal only: stand-in members</span>
 }

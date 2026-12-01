@@ -114,8 +114,9 @@ export default function NewCouncil() {
           {error && <p className="error">{error}</p>}
           <div className="actions">
             <button className="primary" type="submit" disabled={!canSubmit}>{busy ? 'Convening…' : 'Convene the council'}</button>
-            <span className="muted small">{live ? 'Live' : config.engine === 'demo' ? 'Demo: canned answers, no cost' : 'Offline: stand-in members, no cost'}</span>
+            <span className="muted small">{live ? 'Live: real models, costs money' : 'Rehearsal: stand-in members, no cost'}</span>
           </div>
+          {!live && <RehearsalNote liveAvailable={config.live_available} blockers={config.live_blockers} />}
         </form>
 
         <aside className="card" aria-label="Who is on the council">
@@ -133,9 +134,31 @@ export default function NewCouncil() {
               <div>{estimate.earlier_decisions} earlier decision{estimate.earlier_decisions === 1 ? '' : 's'} will be included in the brief.</div>
             </div>
           )}
+          {!config.live_available && (
+            <p className="small notice" style={{ marginTop: 16 }}>These are the real models, used only in live councils. In a rehearsal, stand-ins take their seats.</p>
+          )}
           <p className="small muted" style={{ marginTop: 16 }}>Members and the chair are set in <span className="mono">config/</span>. Members critique each other without names, and the decision brief shows where every point came from.</p>
         </aside>
       </div>
     </>
+  )
+}
+
+function RehearsalNote({ liveAvailable, blockers }: { liveAvailable: boolean; blockers: string[] }) {
+  return (
+    <div className="notice small" style={{ marginTop: 16 }} role="note">
+      <strong>This will be a rehearsal.</strong> The members are stand-ins that follow a fixed
+      script: they do not read your question, so their answers are placeholders, not advice.
+      A rehearsal shows how a council runs (independent answers, anonymous critique, the
+      chair’s brief, your decision) at no cost. Rehearsal decisions are kept apart from real ones.
+      {liveAvailable ? (
+        <div style={{ marginTop: 8 }}>For real answers, tick <em>Ask the real models (live)</em> above.</div>
+      ) : (
+        <div style={{ marginTop: 8 }}>
+          For real answers: {blockers.join(' ')} For example, in a terminal:
+          <pre className="brief-text" style={{ marginTop: 6 }}>{'export ANTHROPIC_API_KEY=…   # from your password manager\nexport OPENAI_API_KEY=…\nuv run council-web --live'}</pre>
+        </div>
+      )}
+    </div>
   )
 }
