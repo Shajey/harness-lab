@@ -1,7 +1,7 @@
 // The app shell: picks a backend, then shows the header and the screens.
 
 import { useCallback, useEffect, useState } from 'react'
-import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import { chooseBackend, type Backend } from './api/client'
 import type { CouncilConfig } from './api/types'
 import { BackendContext } from './backend'
@@ -26,6 +26,19 @@ export function Shell({ backend }: { backend: Backend }) {
   // oxlint-disable-next-line react/set-state-in-effect
   useEffect(() => { refreshConfig() }, [refreshConfig])
 
+  // How many councils are waiting for Shajey, shown on the Councils tab.
+  const location = useLocation()
+  const [waiting, setWaiting] = useState(0)
+  useEffect(() => {
+    let cancelled = false
+    const count = () => backend.listCouncils()
+      .then((list) => { if (!cancelled) setWaiting(list.filter((c) => c.status === 'awaiting_decision').length) })
+      .catch(() => {})
+    count()
+    const timer = setInterval(count, 4000)
+    return () => { cancelled = true; clearInterval(timer) }
+  }, [backend, location.pathname])
+
   if (error) return <main><p className="error">Could not reach the harness: {error}</p></main>
   if (!config) return <main><p className="muted">Connecting to the harness…</p></main>
 
@@ -38,7 +51,9 @@ export function Shell({ backend }: { backend: Backend }) {
         <Link to="/" className="brand"><img src="/favicon.svg" alt="" />Council</Link>
         <nav className="nav" aria-label="Main">
           <NavLink to="/" end>New council</NavLink>
-          <NavLink to="/councils">Councils</NavLink>
+          <NavLink to="/councils">
+            Councils{waiting > 0 && <span className="count" title={`${waiting} waiting for your decision`} aria-label={`${waiting} waiting for your decision`}>{waiting}</span>}
+          </NavLink>
           <NavLink to="/decisions">Decisions</NavLink>
         </nav>
         <div className="header-right">

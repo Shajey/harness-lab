@@ -301,3 +301,71 @@ export function DecidedCard({ decision }: { decision: Decision }) {
     </section>
   )
 }
+
+// --- What happens next ------------------------------------------------------------------
+
+/**
+ * One plain sentence at the top of the page saying whose turn it is. Shajey should never
+ * have to scroll to find out whether to wait, read, or decide.
+ */
+export function NextStep({ council, onGoToDecision }: { council: Council; onGoToDecision: () => void }) {
+  const n = council.members.length
+  const answers = Object.keys(council.answers).length
+  const critiques = Object.keys(council.critiques).length
+  const phase = currentPhase(council)
+
+  if (council.status === 'running') {
+    const doing =
+      phase === 'brief' ? 'Sending the same brief to every member.'
+        : phase === 'answers' ? `Members are answering, each on their own (${answers} of ${n} in).`
+          : phase === 'critiques' ? `Members are critiquing each other’s answers (${critiques} of ${n} in).`
+            : 'The chair is writing the decision brief.'
+    return (
+      <div className="next-step working" role="status" aria-live="polite">
+        <span className="spinner" aria-hidden="true" />
+        <div>
+          <strong>The council is working. You don’t need to do anything yet.</strong>
+          <div className="small">{doing} When it finishes, this banner will tell you it is your turn.</div>
+        </div>
+      </div>
+    )
+  }
+  if (council.status === 'awaiting_decision') {
+    return (
+      <div className="next-step yours" role="status" aria-live="polite">
+        <span className="step-icon" aria-hidden="true">→</span>
+        <div>
+          <strong>Your turn: the council has finished.</strong>
+          <div className="small">Read the decision brief below, then record your decision (or close without deciding).</div>
+        </div>
+        <button className="primary" onClick={onGoToDecision}>Go to my decision</button>
+      </div>
+    )
+  }
+  if (council.status === 'decided' && council.decision) {
+    return (
+      <div className="next-step done" role="status">
+        <span className="step-icon" aria-hidden="true">✓</span>
+        <div>
+          <strong>Done. You decided: {council.decision.decision}</strong>
+          <div className="small">Recorded as {council.decision.decision_id}. Every later council will see it.</div>
+        </div>
+      </div>
+    )
+  }
+  if (council.status === 'closed') {
+    return (
+      <div className="next-step" role="status">
+        <div><strong>Closed without a decision.</strong><div className="small">Nothing was recorded.</div></div>
+      </div>
+    )
+  }
+  return (
+    <div className="next-step stopped" role="status">
+      <div>
+        <strong>This council stopped before it finished.</strong>
+        <div className="small">{council.stopped_reason ?? 'See the timeline below for what happened.'}</div>
+      </div>
+    </div>
+  )
+}

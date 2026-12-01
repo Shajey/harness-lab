@@ -55,6 +55,28 @@ describe('convening a council', () => {
     expect(within(brief).getByText("The chair's own points (from no member)")).toBeTruthy()
   })
 
+  it('says plainly whose turn it is', async () => {
+    renderApp()
+    await flush()
+    fireEvent.change(screen.getByPlaceholderText(/SQLite or JSON/), { target: { value: 'Whose turn?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Convene the council' }))
+    await flush(1600)
+    expect(screen.getByText(/The council is working. You don’t need to do anything yet./)).toBeTruthy()
+    expect(screen.getByText(/Members are answering, each on their own \(1 of 2 in\)/)).toBeTruthy()
+
+    await flush(10_000)
+    expect(screen.getByText('Your turn: the council has finished.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Go to my decision' })).toBeTruthy()
+    // The example council plus this one are both waiting, so the Councils tab shows 2.
+    expect(screen.getByLabelText('2 waiting for your decision')).toBeTruthy()
+
+    const panel = screen.getByRole('region', { name: 'Your decision' })
+    fireEvent.change(within(panel).getByPlaceholderText(/One line/), { target: { value: 'because' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Record decision' }))
+    await flush()
+    expect(screen.getByText(/Done. You decided: Simple first, with a revisit trigger/)).toBeTruthy()
+  })
+
   it('shows members answering before the critique', async () => {
     renderApp()
     await flush()
