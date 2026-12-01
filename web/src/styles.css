@@ -210,6 +210,26 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 @keyframes pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .phase.current::before { animation: none; } }
 
+/* --- What happens next ------------------------------------------------------------- */
+
+.next-step {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin: 14px 0 4px; padding: 14px 16px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--surface);
+}
+.next-step p { margin: 4px 0 0; font-size: 0.9rem; color: var(--text-2); }
+.next-step button { flex-shrink: 0; }
+.next-step.your-turn { border: 2px solid var(--warn); background: var(--warn-soft); }
+.next-step.your-turn strong { color: var(--warn); font-size: 1.05rem; }
+.next-step.working { border-left: 4px solid var(--accent); }
+.next-step.done { border-left: 4px solid var(--ok); }
+.next-step.problem { border-left: 4px solid var(--bad); }
+.your-turn-tag {
+  margin-left: 6px; padding: 1px 7px; border-radius: 999px; font-size: 0.72rem;
+  background: var(--warn-soft); color: var(--warn); font-weight: 650;
+}
+@media (max-width: 720px) { .next-step { flex-direction: column; align-items: stretch; } }
+
 /* --- Members ----------------------------------------------------------------------- */
 
 .member-col { border-top: 4px solid currentColor; }
@@ -252,7 +272,7 @@ button.link { border: none; background: none; color: var(--accent); padding: 0; 
 
 /* --- Decide panel ------------------------------------------------------------------ */
 
-.decide { border: 2px solid var(--accent); }
+.decide { border: 2px solid var(--accent); scroll-margin-top: 90px; /* clear the sticky header when "Go to my decision" scrolls here */ }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
 .choice:hover { background: var(--surface-2); }
 .choice.selected { border-color: var(--accent); background: var(--accent-soft); }

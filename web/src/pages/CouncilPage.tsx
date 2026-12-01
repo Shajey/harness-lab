@@ -6,7 +6,7 @@ import type { Council, TraceEvent } from '../api/types'
 import { useBackend } from '../backend'
 import { Prose, StatusBadge } from '../components/bits'
 import { money, when } from '../format'
-import { DecidePanel, DecidedCard, DecisionBrief, MemberColumns, PhaseTracker } from '../components/CouncilParts'
+import { DecidePanel, DecidedCard, DecisionBrief, MemberColumns, NextStep, PhaseTracker } from '../components/CouncilParts'
 
 export const POLL_MS = 800
 
@@ -57,7 +57,7 @@ export default function CouncilPage() {
 
       <PhaseTracker council={council} />
 
-      {council.stopped_reason && <p className="error" style={{ marginTop: 12 }}>Stopped early: {council.stopped_reason}</p>}
+      <NextStep council={council} />
 
       {(council.synthesis || council.synthesis_text) && (
         <>

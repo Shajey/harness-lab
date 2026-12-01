@@ -31,11 +31,80 @@ export function PhaseTracker({ council }: { council: Council }) {
           <div key={phase} role="listitem" className={`phase ${state}`}
                aria-current={state === 'current' ? 'step' : undefined}>
             {label}
+            {phase === 'decision' && state === 'current' && council.status === 'awaiting_decision' && (
+              <span className="your-turn-tag">your turn</span>
+            )}
           </div>
         )
       })}
     </div>
   )
+}
+
+// --- What happens next ------------------------------------------------------------------
+
+/**
+ * One banner that always answers "what is happening, and is it my turn?".
+ * The status badge alone was too quiet: when the brief was ready, nothing told Shajey
+ * that the council was now waiting on them, or where to act.
+ */
+export function NextStep({ council }: { council: Council }) {
+  const n = council.members.length
+  const answers = Object.keys(council.answers).length
+  const critiques = Object.keys(council.critiques).length
+  switch (council.status) {
+    case 'running': {
+      const phase = currentPhase(council)
+      const doing =
+        phase === 'answers' || phase === 'brief' ? `Members are answering (${answers} of ${n} done).`
+          : phase === 'critiques' ? `Members are critiquing each other (${critiques} of ${n} done).`
+            : 'The chair is writing the decision brief.'
+      return (
+        <div className="next-step working" role="status">
+          <div>
+            <strong>The council is working. Nothing needed from you yet.</strong>
+            <p>{doing} This page updates by itself; when the brief is ready, it will ask for your decision here.</p>
+          </div>
+        </div>
+      )
+    }
+    case 'awaiting_decision':
+      return (
+        <div className="next-step your-turn" role="status">
+          <div>
+            <strong>Your turn: the brief is ready for your decision.</strong>
+            <p>Read the brief below, then pick an option or write your own, give a one-line reason, and press Record. You can also close it without deciding.</p>
+          </div>
+          <button className="primary" onClick={() => document.getElementById('decide')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            Go to my decision ↓
+          </button>
+        </div>
+      )
+    case 'decided':
+      return (
+        <div className="next-step done" role="status">
+          <div>
+            <strong>Done. You decided{council.decision ? ` (${council.decision.decision_id})` : ''}.</strong>
+            <p>Later councils will receive this decision in their brief. Nothing else is needed.</p>
+          </div>
+        </div>
+      )
+    case 'closed':
+      return (
+        <div className="next-step done" role="status">
+          <div><strong>Closed without a decision.</strong><p>Nothing is needed from you. The council stays in history.</p></div>
+        </div>
+      )
+    default:
+      return (
+        <div className="next-step problem" role="status">
+          <div>
+            <strong>This council stopped before finishing.</strong>
+            <p>{council.stopped_reason ?? 'See “What happened” below for the details.'} Nothing was recorded; you can start a new council.</p>
+          </div>
+        </div>
+      )
+  }
 }
 
 // --- Members side by side ---------------------------------------------------------------
@@ -239,7 +308,7 @@ export function DecidePanel({ council, onDone }: { council: Council; onDone: () 
   }
 
   return (
-    <section className="card decide" aria-label="Your decision">
+    <section className="card decide" id="decide" aria-label="Your decision">
       <h2>Your decision</h2>
       <p className="muted small" style={{ marginTop: 4 }}>
         The council advises; you decide. Nothing is recorded until you press Record.

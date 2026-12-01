@@ -64,6 +64,20 @@ describe('convening a council', () => {
     const claude = screen.getByRole('region', { name: "Claude's contribution" })
     expect(within(claude).getByText(/Start with the simplest option/)).toBeTruthy()
     expect(within(claude).getByText(/Waiting for every answer first/)).toBeTruthy()
+    // While members work, the page says plainly that nothing is needed yet.
+    expect(screen.getByText('The council is working. Nothing needed from you yet.')).toBeTruthy()
+  })
+
+  it('says clearly when it is Shajey\'s turn, and where to act', async () => {
+    renderApp()
+    await flush()
+    fireEvent.change(screen.getByPlaceholderText(/SQLite or JSON/), { target: { value: 'Whose turn?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Convene the council' }))
+    await flush(10_000)
+    expect(screen.getByText('Your turn: the brief is ready for your decision.')).toBeTruthy()
+    expect(screen.getByText('your turn')).toBeTruthy() // tag on the progress tracker
+    expect(screen.getByRole('button', { name: /Go to my decision/ })).toBeTruthy()
+    expect(document.getElementById('decide')).toBeTruthy() // the button's target exists
   })
 
   async function conveneAndDecide(question: string, optionLabel: RegExp, reason: string, revises?: string) {
